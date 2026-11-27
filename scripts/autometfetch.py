@@ -31,6 +31,7 @@
 # =============================================================================
 import requests
 import json
+import re
 import time
 from pathlib import Path
 from typing import List, Dict, Optional, Set
@@ -94,7 +95,7 @@ DONTFETCH_FILE = Path(__file__).parent / "metdontfetch.json"
 
 
 def generate_thumbnail(src_path: Path, thumb_stem: str) -> None:
-    """Generate a 50×50 WebP thumbnail matching the grid view display format."""
+    """Generate a 100×100 WebP thumbnail for the grid view."""
     try:
         with Image.open(src_path) as img:
             if img.mode != 'RGB':
@@ -140,6 +141,7 @@ class MetDownloader:
             else:
                 return set()
         except Exception as e:
+            print(f"  ⚠ Failed to load existing IDs: {e}")
             return set()
     
     def load_blacklist(self) -> Set[str]:
@@ -153,6 +155,7 @@ class MetDownloader:
             else:
                 return set()
         except Exception as e:
+            print(f"  ⚠ Failed to load blacklist: {e}")
             return set()
     
     def add_to_blacklist(self, object_id: int, reason: str = ""):
@@ -169,7 +172,7 @@ class MetDownloader:
             id_str = str(object_id)
             if id_str not in blacklist:
                 blacklist.append(id_str)
-                blacklist.sort(key=int)  # Keep sorted numerically
+                blacklist.sort(key=lambda x: (0, int(x)) if str(x).isdigit() else (1, str(x)))
                 
                 # Save back
                 with open(DONTFETCH_FILE, 'w') as f:
@@ -181,6 +184,7 @@ class MetDownloader:
             return False
             
         except Exception as e:
+            print(f"  ⚠ Failed to update blacklist for {object_id}: {e}")
             return False
     
     def build_search_params(self, offset: int = 0) -> Dict:
@@ -277,6 +281,19 @@ class MetDownloader:
         
         return new_ids
     
+    BLOCKED_OBJECT_RE = re.compile(
+        r'\b(?:fragment|snuffbox|snuff\s+box|box|vase|bowl|coin|medal|shard|vessel|dish|plate|ewer|urn)s?\b',
+        re.IGNORECASE,
+    )
+    NON_PAINTING_MEDIA_RE = re.compile(
+        r'\b(?:bronze|terracotta|alabaster|gold|silver|enamel|fresco|marble|limestone|ceramic|porcelain|glass|ivory|stone|plaster)\b',
+        re.IGNORECASE,
+    )
+    PAINTING_MEDIA_RE = re.compile(
+        r'\b(?:oil|tempera|acrylic|gouache|watercolou?r|ink|pastel|encaustic)\b',
+        re.IGNORECASE,
+    )
+
     def fetch_artwork_metadata(self, object_id: int) -> Optional[Dict]:
         """Fetch full metadata for a single artwork"""
         try:
@@ -292,6 +309,24 @@ class MetDownloader:
             
             if not data.get('primaryImageSmall'):
                 self.add_to_blacklist(object_id, "No image available")
+                return None
+
+            # Filter out non-painting decorative objects, fragments, and sculptures
+            if SEARCH_PARAMS.get('medium') == 'Paintings':
+                classification = (data.get('classification') or '').lower()
+                if 'painting' not in classification:
+                    self.add_to_blacklist(object_id, f"Non-painting classification: {data.get('classification', '')}")
+                    return None
+
+            title_and_name = f"{data.get('title', '')} {data.get('objectName', '')}"
+            blocked_match = self.BLOCKED_OBJECT_RE.search(title_and_name)
+            if blocked_match:
+                self.add_to_blacklist(object_id, f"Blocked object/title term: {blocked_match.group(0)}")
+                return None
+
+            medium = data.get('medium') or ''
+            if self.NON_PAINTING_MEDIA_RE.search(medium) and not self.PAINTING_MEDIA_RE.search(medium):
+                self.add_to_blacklist(object_id, f"Non-painting medium: {medium}")
                 return None
             
             return data
@@ -329,14 +364,19 @@ class MetDownloader:
                 for chunk in response.iter_content(chunk_size=8192):
                     f.write(chunk)
             
-            with Image.open(filepath) as img:
-                w, h = img.size
-                aspect_ratio = w / h
-                if aspect_ratio < 0.53 or aspect_ratio > 2.5:
-                    filepath.unlink(missing_ok=True)
-                    self.add_to_blacklist(object_id, f"Extreme aspect ratio: {aspect_ratio:.2f}")
-                    print(f"  ⚠ Skipping {object_id}: extreme aspect ratio ({aspect_ratio:.2f})")
-                    return None
+            try:
+                with Image.open(filepath) as img:
+                    w, h = img.size
+                    aspect_ratio = w / h
+                    if aspect_ratio < 0.53 or aspect_ratio > 2.5:
+                        filepath.unlink(missing_ok=True)
+                        self.add_to_blacklist(object_id, f"Extreme aspect ratio: {aspect_ratio:.2f}")
+                        print(f"  ⚠ Skipping {object_id}: extreme aspect ratio ({aspect_ratio:.2f})")
+                        return None
+            except Exception as e:
+                filepath.unlink(missing_ok=True)
+                print(f"  ⚠ Corrupt or unreadable image for {object_id}: {e}")
+                return None
 
             generate_thumbnail(filepath, Path(filename).stem)
             return filename

@@ -81,7 +81,7 @@ IMAGE_CDN_BASE = "https://img.artsmia.org/web_objects_cache"
 # ============================================================================
 
 def generate_thumbnail(src_path: Path, thumb_stem: str) -> None:
-    """Generate a 50×50 WebP thumbnail matching the grid view display format."""
+    """Generate a 100×100 WebP thumbnail for the grid view."""
     try:
         with Image.open(src_path) as img:
             if img.mode != 'RGB':
@@ -282,14 +282,19 @@ class MIADownloader:
                 for chunk in resp.iter_content(chunk_size=8192):
                     f.write(chunk)
             
-            with Image.open(filepath) as img:
-                w, h = img.size
-                aspect_ratio = w / h
-                if aspect_ratio < 0.53 or aspect_ratio > 2.5:
-                    filepath.unlink(missing_ok=True)
-                    self.add_to_blacklist(mia_id, f"Extreme aspect ratio: {aspect_ratio:.2f}")
-                    print(f"    Skipping {mia_id}: extreme aspect ratio ({aspect_ratio:.2f})")
-                    return None
+            try:
+                with Image.open(filepath) as img:
+                    w, h = img.size
+                    aspect_ratio = w / h
+                    if aspect_ratio < 0.53 or aspect_ratio > 2.5:
+                        filepath.unlink(missing_ok=True)
+                        self.add_to_blacklist(mia_id, f"Extreme aspect ratio: {aspect_ratio:.2f}")
+                        print(f"    Skipping {mia_id}: extreme aspect ratio ({aspect_ratio:.2f})")
+                        return None
+            except Exception as e:
+                filepath.unlink(missing_ok=True)
+                print(f"    ⚠ Corrupt or unreadable image for {mia_id}: {e}")
+                return None
 
             generate_thumbnail(filepath, mia_id)
             return filename

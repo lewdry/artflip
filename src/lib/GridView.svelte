@@ -79,17 +79,28 @@
     }
   }
 
+  function handleKeydown(e) {
+    if (e.key === 'Escape' && expandedID) {
+      e.preventDefault();
+      closeOverlay();
+    }
+  }
+
   onMount(() => {
     computeGrid();
     generate();
     window.addEventListener('resize', handleResize);
     window.addEventListener('touchstart', handleGlobalInteraction);
     window.addEventListener('mousedown', handleGlobalInteraction);
+    window.addEventListener('keydown', handleKeydown);
     return () => {
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('touchstart', handleGlobalInteraction);
       window.removeEventListener('mousedown', handleGlobalInteraction);
+      window.removeEventListener('keydown', handleKeydown);
       clearTimeout(resizeTimer);
+      clearTimeout(hoverTimer);
+      clearTimeout(touchHoldTimer);
     };
   });
 
@@ -191,6 +202,11 @@
   // Mouse: scale + start loading full-res on click (ignore synthetic clicks from touch)
   function handleCellClick(id) {
     if (Date.now() - lastTouchEndTime < 600) return;
+    if (activeID === id) {
+      dispatch('select', id);
+      activeID = null;
+      return;
+    }
     activeID = id;
     loadFullRes(id);
   }
@@ -200,12 +216,30 @@
   let expandedID = null;
   let expandedSrc = null;
   let expandedOrigin = { x: 0, y: 0 };
+  let fullResGen = 0;
 
-  function loadFullRes(id) {
+  async function loadFullRes(id) {
+    const gen = ++fullResGen;
     dispatch('prefetch', id); // warm metadata cache immediately
+
+    let src = `images/${id}.jpg`;
+    try {
+      const res = await fetch(`metadata/${id}.json`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.localImage) {
+          src = `images/${data.localImage}`;
+        }
+      }
+    } catch {
+      // fall back to default images/${id}.jpg
+    }
+
+    if (gen !== fullResGen || (hoveredID !== id && activeID !== id)) return;
+
     const img = new Image();
-    img.src = `images/${id}.jpg`;
     img.onload = () => {
+      if (gen !== fullResGen) return;
       if (hoveredID === id || activeID === id) {
         const cellEl = gridEl?.querySelector(`[data-id="${id}"]`);
         if (cellEl && gridEl) {
@@ -217,14 +251,18 @@
           };
         }
         expandedID = id;
-        expandedSrc = `images/${id}.jpg`;
+        expandedSrc = src;
         activeID = null; // remove 2× scale from the cell once overlay is shown
       }
     };
+    img.onerror = () => {
+      if (activeID === id) activeID = null;
+    };
+    img.src = src;
   }
 
   function closeOverlay() {
-    if (expandedID) dispatch('uncache', expandedID);
+    fullResGen++;
     expandedID = null;
     expandedSrc = null;
     activeID = null;
@@ -379,6 +417,11 @@
     .cell img {
       transition: none;
     }
+
+    .overlay,
+    .overlay-backdrop {
+      animation: none !important;
+    }
   }
 
   @keyframes expand-from-cell {
@@ -403,7 +446,7 @@
     z-index: 100;
     background: rgba(0, 0, 0, 0.5);
     cursor: pointer;
-    animation: fade-in-backdrop 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: fade-in-backdrop 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
   .overlay {
@@ -415,7 +458,7 @@
     justify-content: center;
     padding: 20px;
     cursor: pointer;
-    animation: expand-from-cell 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: expand-from-cell 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
   .overlay-btn {
@@ -445,7 +488,7 @@
 
   @media (max-width: 700px) {
     .overlay {
-      animation-duration: 0.95s;
+      animation-duration: 0.35s;
     }
   }
 

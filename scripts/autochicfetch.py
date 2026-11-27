@@ -43,12 +43,9 @@ from PIL import Image, ImageFilter
 MAX_NEW_ARTWORKS = 10
 RATE_LIMIT_DELAY = 2.0  # seconds between API calls
 
-# Updated headers
+# Documented ARTIC API header
 HEADERS = {
-    'AIC-User-Agent': 'artflip',
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-    'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
-    'Referer': 'https://www.artic.edu/'
+    'AIC-User-Agent': 'artflip (mailto:hello@artflip.me)',
 }
 
 # Search parameters for Elasticsearch filtering
@@ -88,7 +85,7 @@ ARTWORK_ENDPOINT = f"{API_BASE}/artworks"
 # ============================================================================
 
 def generate_thumbnail(src_path: Path, thumb_stem: str) -> None:
-    """Generate a 50×50 WebP thumbnail matching the grid view display format."""
+    """Generate a 100×100 WebP thumbnail for the grid view."""
     try:
         with Image.open(src_path) as img:
             if img.mode != 'RGB':
@@ -124,7 +121,7 @@ class ChicDownloader:
             if ARTWORKIDS_FILE.exists():
                 with open(ARTWORKIDS_FILE, 'r', encoding='utf-8') as f:
                     data = json.load(f)
-                    return {str(i) for i in data}
+                    return {str(i) for i in data if str(i).isdigit()}
             else:
                 return set()
         except Exception:
@@ -135,7 +132,7 @@ class ChicDownloader:
             if DONTFETCH_FILE.exists():
                 with open(DONTFETCH_FILE, 'r', encoding='utf-8') as f:
                     data = json.load(f)
-                    return {str(i) for i in data}
+                    return {str(i) for i in data if str(i).isdigit()}
             else:
                 return set()
         except Exception:
@@ -352,14 +349,19 @@ class ChicDownloader:
                         continue
                     f.write(chunk)
             
-            with Image.open(filepath) as img:
-                w, h = img.size
-                aspect_ratio = w / h
-                if aspect_ratio < 0.53 or aspect_ratio > 2.5:
-                    filepath.unlink(missing_ok=True)
-                    self.add_to_blacklist(object_id, f"Extreme aspect ratio: {aspect_ratio:.2f}")
-                    print(f"  ⚠ Skipping {object_id}: extreme aspect ratio ({aspect_ratio:.2f})")
-                    return None
+            try:
+                with Image.open(filepath) as img:
+                    w, h = img.size
+                    aspect_ratio = w / h
+                    if aspect_ratio < 0.53 or aspect_ratio > 2.5:
+                        filepath.unlink(missing_ok=True)
+                        self.add_to_blacklist(object_id, f"Extreme aspect ratio: {aspect_ratio:.2f}")
+                        print(f"  ⚠ Skipping {object_id}: extreme aspect ratio ({aspect_ratio:.2f})")
+                        return None
+            except Exception as e:
+                filepath.unlink(missing_ok=True)
+                print(f"  ⚠ Corrupt or unreadable image for {object_id}: {e}")
+                return None
 
             generate_thumbnail(filepath, Path(filename).stem)
             return filename

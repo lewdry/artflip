@@ -1,12 +1,12 @@
 <script>
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
   import GridView from './lib/GridView.svelte';
 
   // Configuration
   const MAX_HISTORY = 24; // 20 back + 1 current + 3 forward
   const PRELOAD_COUNT = 3; // Number of artworks to keep preloaded ahead
-  const COOLDOWN_DURATION = 750; // ms
+  const COOLDOWN_DURATION = 350; // ms
   const PRELOAD_DELAY = 200; // ms between preload requests
   const NAVIGATION_ZONE_THRESHOLD = 0.33; // Configurable thirds (0.33 = 1/3)
 
@@ -28,12 +28,15 @@
   let artworkFlashActive = false;
   let artworkFlashTimer = null;
   let lastFlashedArtworkID = null;
+  let cooldownTimer = null;
+  let errorTimer = null;
+  let copiedTimer = null;
   $: chevronsVisible = mouseActive || artworkFlashActive;
 
   // Slideshow
   const SLIDESHOW_INTERVAL = 8000; // ms
   let isSlideshowing = false;
-  let _wasSlidshoingBeforeHide = false;
+  let _wasSlideshowingBeforeHide = false;
   let slideshowTimer = null;
   let slideshowGeneration = 0; // cancel stale ticks on pause/navigation
 
@@ -47,36 +50,48 @@
 
   // Rate limiting
   let lastRequestTime = 0;
+  let fetchQueue = Promise.resolve();
   const MIN_REQUEST_INTERVAL = 100;
 
-  async function rateLimitedFetch(url) {
-    const now = Date.now();
-    const timeSinceLastRequest = now - lastRequestTime;
-    
-    if (timeSinceLastRequest < MIN_REQUEST_INTERVAL) {
-      await new Promise(resolve => 
-        setTimeout(resolve, MIN_REQUEST_INTERVAL - timeSinceLastRequest)
-      );
-    }
-    
-    lastRequestTime = Date.now();
-    
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-    
-    try {
-      const response = await fetch(url, { signal: controller.signal });
-      clearTimeout(timeoutId);
-      
-      if (!response.ok) {
-        throw new Error(`Failed to load: ${response.status}`);
+  function showError(message) {
+    error = message;
+    if (errorTimer) clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => {
+      error = null;
+      errorTimer = null;
+    }, 3000);
+  }
+
+  function rateLimitedFetch(url) {
+    const run = async () => {
+      const now = Date.now();
+      const waitMs = Math.max(0, MIN_REQUEST_INTERVAL - (now - lastRequestTime));
+      if (waitMs > 0) {
+        await new Promise(resolve => setTimeout(resolve, waitMs));
       }
-      
-      return await response.json();
-    } catch (err) {
-      clearTimeout(timeoutId);
-      throw err;
-    }
+      lastRequestTime = Date.now();
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+      try {
+        const response = await fetch(url, { signal: controller.signal });
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          throw new Error(`Failed to load: ${response.status}`);
+        }
+
+        return await response.json();
+      } catch (err) {
+        clearTimeout(timeoutId);
+        throw err;
+      }
+    };
+
+    const next = fetchQueue.then(run, run);
+    fetchQueue = next.catch(() => {});
+    return next;
   }
 
   function updateURL(objectID, replace = false) {
@@ -125,7 +140,6 @@
   }
 
   // Preload manager for LCP: adds/removes a <link rel="preload" as="image"> in <head>
-  let lastPreloadHref = null;
   function ensurePreload(href) {
     try {
       const existing = document.querySelector('link[data-preload="artflip"]');
@@ -140,9 +154,6 @@
         // hint browser to prioritise this resource
         try { link.setAttribute('fetchpriority', 'high'); } catch (e) { /* not supported everywhere */ }
         document.head.appendChild(link);
-        lastPreloadHref = href;
-      } else {
-        lastPreloadHref = null;
       }
     } catch (e) {
       console.warn('Preload link management failed', e);
@@ -154,14 +165,16 @@
     try {
       // If no ID provided, get a random one that hasn't been seen
       if (!objectID) {
-        const availableIDs = artworkIDs.filter(id => !seenIDs.has(id));
+        if (artworkIDs.length === 0) {
+          throw new Error('No artwork IDs available');
+        }
+        let availableIDs = artworkIDs.filter(id => !seenIDs.has(String(id)));
         if (availableIDs.length === 0) {
           // If all seen, reset and start over
           seenIDs.clear();
-          artworkIDs.forEach(id => seenIDs.delete(id));
+          availableIDs = artworkIDs;
         }
-        const unseenIDs = artworkIDs.filter(id => !seenIDs.has(id));
-        objectID = unseenIDs[Math.floor(Math.random() * unseenIDs.length)];
+        objectID = availableIDs[Math.floor(Math.random() * availableIDs.length)];
       }
       
       console.log(`Fetching artwork ${objectID}`);
@@ -177,7 +190,7 @@
       artworkData.displayImage = `images/${artworkData.localImage}`;
       await preloadImage(artworkData.displayImage);
       
-      seenIDs.add(objectID);
+      seenIDs.add(String(objectID));
       console.log('Successfully loaded:', artworkData.title);
       
       return artworkData;
@@ -227,8 +240,8 @@
     }
   }
 
-  async function nextArtwork() {
-    if (isCoolingDown) return;
+  async function nextArtwork(force = false) {
+    if (isCoolingDown && !force) return;
     
     if (currentIndex < artworks.length - 1) {
       // Move to next existing artwork
@@ -238,9 +251,12 @@
       preloadNextArtworks(); // Ensure we have enough preloaded
     } else {
       // Need to fetch a new one
+      preloadGeneration++;
+      const myGeneration = preloadGeneration;
       loading = true;
       try {
         const newArtwork = await fetchSingleArtwork();
+        if (preloadGeneration !== myGeneration) return;
         artworks = [...artworks, newArtwork];
         currentIndex = artworks.length - 1;
         
@@ -249,10 +265,13 @@
         startCooldown();
         preloadNextArtworks();
       } catch (err) {
-        error = 'Unable to load next artwork';
-        setTimeout(() => error = null, 3000);
+        if (preloadGeneration === myGeneration) {
+          showError('Unable to load next artwork');
+        }
       } finally {
-        loading = false;
+        if (preloadGeneration === myGeneration) {
+          loading = false;
+        }
       }
     }
     if (isSlideshowing) resetSlideshowTimer();
@@ -269,8 +288,10 @@
 
   function startCooldown() {
     isCoolingDown = true;
-    setTimeout(() => {
+    if (cooldownTimer) clearTimeout(cooldownTimer);
+    cooldownTimer = setTimeout(() => {
       isCoolingDown = false;
+      cooldownTimer = null;
     }, COOLDOWN_DURATION);
   }
 
@@ -299,11 +320,11 @@
   function handleVisibilityChange() {
     if (document.hidden) {
       if (isSlideshowing) {
-        _wasSlidshoingBeforeHide = true;
+        _wasSlideshowingBeforeHide = true;
         pauseSlideshow();
       }
-    } else if (_wasSlidshoingBeforeHide) {
-      _wasSlidshoingBeforeHide = false;
+    } else if (_wasSlideshowingBeforeHide) {
+      _wasSlideshowingBeforeHide = false;
       isSlideshowing = true;
       resetSlideshowTimer();
     }
@@ -314,6 +335,24 @@
       pauseSlideshow();
     } else {
       startSlideshow();
+    }
+  }
+
+  let imageHoverCursor = 'default';
+
+  function handleImagePointerMove(event) {
+    if (event.pointerType !== 'mouse') {
+      imageHoverCursor = 'default';
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = (event.clientX - rect.left) / rect.width;
+    if (ratio < NAVIGATION_ZONE_THRESHOLD) {
+      imageHoverCursor = currentIndex > 0 ? 'pointer' : 'default';
+    } else if (ratio > (1 - NAVIGATION_ZONE_THRESHOLD)) {
+      imageHoverCursor = 'pointer';
+    } else {
+      imageHoverCursor = 'default';
     }
   }
 
@@ -377,8 +416,7 @@
             currentIndex = 0;
             preloadNextArtworks();
           }).catch(() => {
-            error = 'Unable to load artwork';
-            setTimeout(() => error = null, 3000);
+            showError('Unable to load artwork');
           }).finally(() => {
             if (preloadGeneration === myGeneration) loading = false;
           });
@@ -395,24 +433,26 @@
           updateURL(artwork.objectID, true);
           preloadNextArtworks();
         }).catch(() => {
-          error = 'Unable to load artwork';
-          setTimeout(() => error = null, 3000);
+          showError('Unable to load artwork');
         }).finally(() => {
           if (preloadGeneration === myGeneration) loading = false;
         });
+      } else {
+        updateURL(artworks[currentIndex].objectID, true);
       }
     }
   }
 
   function handleImageError(event) {
     console.error('Image failed to load');
-    error = 'Image failed to load. Please try another artwork.';
-    setTimeout(() => error = null, 3000);
+    showError('Image failed to load. Please try another artwork.');
   }
 
   // Touch/swipe support
   let touchStartX = 0;
+  let touchStartY = 0;
   let touchEndX = 0;
+  let touchEndY = 0;
   const SWIPE_THRESHOLD = 60;
 
   let lastTouchTime = 0;
@@ -420,10 +460,12 @@
   function handleTouchStart(event) {
     lastTouchTime = Date.now();
     touchStartX = event.changedTouches[0].screenX;
+    touchStartY = event.changedTouches[0].screenY;
   }
 
   function handleTouchEnd(event) {
     touchEndX = event.changedTouches[0].screenX;
+    touchEndY = event.changedTouches[0].screenY;
     lastTouchTime = Date.now(); // reset guard from touchend, not just touchstart
     handleSwipe();
     // Ensure mouse-active state is dead after any touch — prevents compat
@@ -433,10 +475,11 @@
   }
 
   function handleSwipe() {
-    const diff = touchStartX - touchEndX;
+    const diffX = touchStartX - touchEndX;
+    const diffY = touchStartY - touchEndY;
     
-    if (Math.abs(diff) > SWIPE_THRESHOLD) {
-      if (diff > 0) {
+    if (Math.abs(diffX) > SWIPE_THRESHOLD && Math.abs(diffX) > Math.abs(diffY)) {
+      if (diffX > 0) {
         // Swiped left - next artwork
         nextArtwork();
       } else {
@@ -455,12 +498,12 @@
 
     // Load initial artwork
     (async () => {
-      artworkIDs = await rateLimitedFetch('artworkids.json');
-      
-      const urlID = getArtworkIDFromURL();
-      const urlMode = getModeFromURL();
-      
       try {
+        artworkIDs = await rateLimitedFetch('artworkids.json');
+
+        const urlID = getArtworkIDFromURL();
+        const urlMode = getModeFromURL();
+
         if (urlID) {
           // Load specific artwork from URL
           const artwork = await fetchSingleArtwork(urlID);
@@ -499,19 +542,14 @@
       window.removeEventListener('keydown', handleKeydown);
       window.removeEventListener('popstate', handlePopState);
       window.removeEventListener('pointermove', handleGlobalMouseMove);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (mouseIdleTimer) clearTimeout(mouseIdleTimer);
       if (artworkFlashTimer) clearTimeout(artworkFlashTimer);
+      if (slideshowTimer) clearTimeout(slideshowTimer);
+      if (cooldownTimer) clearTimeout(cooldownTimer);
+      if (errorTimer) clearTimeout(errorTimer);
+      if (copiedTimer) clearTimeout(copiedTimer);
     };
-  });
-
-  onDestroy(() => {
-    window.removeEventListener('keydown', handleKeydown);
-    window.removeEventListener('popstate', handlePopState);
-    window.removeEventListener('pointermove', handleGlobalMouseMove);
-    document.removeEventListener('visibilitychange', handleVisibilityChange);
-    if (mouseIdleTimer) clearTimeout(mouseIdleTimer);
-    if (artworkFlashTimer) clearTimeout(artworkFlashTimer);
-    if (slideshowTimer) clearTimeout(slideshowTimer);
   });
 
   // Generate accessible alt text for artwork images
@@ -562,12 +600,16 @@
 
   // Enhanced Copy/Share button logic
   async function handleShareOrCopy() {
-    // Only attempt to share text
     const titlePart = artwork && artwork.title ? artwork.title : 'Untitled';
-    const shareText = `Artflip: ${titlePart}. ${window.location.href}`;
+    const shareUrl = window.location.href;
+    const shareText = `Artflip: ${titlePart}. ${shareUrl}`;
     if (navigator.share) {
       try {
-        await navigator.share({ text: shareText });
+        await navigator.share({
+          title: titlePart,
+          text: `Artflip: ${titlePart}`,
+          url: shareUrl
+        });
         return;
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') return;
@@ -578,9 +620,13 @@
     try {
       await navigator.clipboard.writeText(shareText);
       copied = true;
-      setTimeout(() => copied = false, 1100);
+      if (copiedTimer) clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => {
+        copied = false;
+        copiedTimer = null;
+      }, 1100);
     } catch (e) {
-      // No feedback if clipboard copy fails
+      showError('Unable to copy link');
     }
   }
 
@@ -588,7 +634,7 @@
   async function handleShareImage() {
     if (!artwork || !artwork.displayImage || !artwork.objectID) return;
     const imageUrl = artwork.displayImage;
-    const absoluteUrl = imageUrl.startsWith('http') ? imageUrl : `${window.location.origin}/${imageUrl}`;
+    const absoluteUrl = new URL(imageUrl, window.location.href).href;
     const ext = artwork.localImage ? artwork.localImage.split('.').pop().toLowerCase() : 'jpg';
     const filename = `${artwork.objectID}.${ext}`;
     const defaultMime = ext === 'png' ? 'image/png' : 'image/jpeg';
@@ -631,6 +677,10 @@
   $: if (artworks && artworks.length) {
     // when currentIndex or artworks changes, clear copied state
     copied = false;
+    if (copiedTimer) {
+      clearTimeout(copiedTimer);
+      copiedTimer = null;
+    }
   }
 
   // ── Grid View metadata prefetch cache ────────────────────────
@@ -638,10 +688,6 @@
   // oldest (first inserted) is evicted when the limit is reached.
   const PREFETCH_MAX = 5;
   const prefetchCache = new Map();
-
-  function handleGridUncache(event) {
-    prefetchCache.delete(String(event.detail));
-  }
 
   async function handleGridPrefetch(event) {
     const id = String(event.detail);
@@ -678,8 +724,9 @@
       updateURL(selected.objectID);
       preloadNextArtworks();
     } catch (err) {
-      error = 'Unable to load artwork';
-      setTimeout(() => error = null, 3000);
+      if (preloadGeneration === myGeneration) {
+        showError('Unable to load artwork');
+      }
     } finally {
       if (preloadGeneration === myGeneration) loading = false;
     }
@@ -688,7 +735,7 @@
   function toggleGridView() {
     if (gridMode) {
       gridMode = false;
-      nextArtwork();
+      nextArtwork(true);
     } else {
       // Drop artwork history before entering grid view — nothing to go back to
       pauseSlideshow();
@@ -728,12 +775,11 @@
       bind:this={titleButtonEl}
       class="title-button"
       class:spinning={titleSpinning}
-      aria-pressed={titleSpinning}
       on:click={triggerTitleSpin}
       on:animationend={handleTitleAnimationEnd}
     >Artflip.</button>
   </h1>
-        <h2>Public domain art</h2>
+        <p class="tagline">Public domain art</p>
       </div>
 
       <div class="header-actions">
@@ -762,6 +808,7 @@
             on:click={toggleSlideshow}
             disabled={!isSlideshowing && (isCoolingDown || loading)}
             aria-disabled={!isSlideshowing && (isCoolingDown || loading)}
+            title={isSlideshowing ? 'Pause slideshow (Space)' : 'Start slideshow (Space)'}
             class="refresh-btn"
             class:slideshow-active={isSlideshowing}
           >
@@ -784,7 +831,7 @@
     </header>
 
     {#if gridMode}
-      <GridView artworkIDs={artworkIDs} regenKey={gridRegenKey} on:select={handleGridSelect} on:prefetch={handleGridPrefetch} on:uncache={handleGridUncache} on:home={toggleGridView} on:regen={() => gridRegenKey++} />
+      <GridView artworkIDs={artworkIDs} regenKey={gridRegenKey} on:select={handleGridSelect} on:prefetch={handleGridPrefetch} />
     {:else if error}
       <div class="error" role="alert">
         <p>{error}</p>
@@ -796,7 +843,10 @@
           <!-- svelte-ignore a11y-no-static-element-interactions -->
           <div 
             class="image-container"
+            style:cursor={imageHoverCursor}
             on:click={handleImageClick}
+            on:pointermove={handleImagePointerMove}
+            on:pointerleave={() => imageHoverCursor = 'default'}
             on:touchstart={handleTouchStart}
             on:touchend={handleTouchEnd}
           >
@@ -816,6 +866,7 @@
                 class="chevron chevron-left"
                 class:nav-visible={chevronsVisible}
                 aria-label="Previous artwork"
+                title="Previous artwork (←)"
                 on:click|stopPropagation={prevArtwork}
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2C3E50" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -830,6 +881,7 @@
               class="chevron chevron-right"
               class:nav-visible={chevronsVisible}
               aria-label="Next artwork"
+              title="Next artwork (→)"
               on:click|stopPropagation={nextArtwork}
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2C3E50" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -839,15 +891,15 @@
           </div>
           
           <div class="metadata">
-            <h2 class="title">{artwork.title || 'Untitled'}</h2>
+            <h2 class="title" title={artwork.title || 'Untitled'}>{artwork.title || 'Untitled'}</h2>
             
             {#if artwork.artistDisplayName}
-              <p class="artist">{artwork.artistDisplayName || 'Artist Unknown'}</p>
+              <p class="artist">{artwork.artistDisplayName}</p>
             {/if}
             
             <div class="details">
               {#if artwork.objectDate}
-                <p><strong></strong> {artwork.objectDate}</p> <!-- removed Date:-->
+                <p>{artwork.objectDate}</p>
               {/if}
               
               {#if artwork.medium}
@@ -864,34 +916,34 @@
             </div>
 
             {#if artwork.creditLine}
-              <p class="credit-line">{artwork.creditLine}</p>
+              <p class="credit-line" title={artwork.creditLine}>{artwork.creditLine}</p>
             {/if}
-            {#if artwork.objectURL}
-                <div class="link-buttons">
-                  <div class="top-row">
-                    <button 
-                      class="share-image-btn" 
-                      on:click={handleShareImage}
-                    >
-                      Save image
-                    </button>
-                    <button 
-                      class="copy-link-btn" 
-                      aria-pressed={copied}
-                      on:click={handleShareOrCopy}
-                    >
-                      {#if copied}
-                        Link Copied ✓
-                      {:else}
-                        Share link
-                      {/if}
-                    </button>
-                  </div>
-                  <a href={artwork.objectURL} target="_blank" rel="noopener noreferrer" class="museum-link">
-                    View on Museum Site →
-                  </a>
-                </div>
-            {/if}
+            <div class="link-buttons">
+              <div class="top-row">
+                <button 
+                  class="action-btn share-image-btn" 
+                  on:click={handleShareImage}
+                >
+                  Save image
+                </button>
+                <button 
+                  class="action-btn copy-link-btn" 
+                  aria-pressed={copied}
+                  on:click={handleShareOrCopy}
+                >
+                  {#if copied}
+                    Link Copied ✓
+                  {:else}
+                    Share link
+                  {/if}
+                </button>
+              </div>
+              {#if artwork.objectURL}
+                <a href={artwork.objectURL} target="_blank" rel="noopener noreferrer" class="action-btn museum-link">
+                  View on Museum Site →
+                </a>
+              {/if}
+            </div>
           </div>
         </article>
       {/key}
@@ -1038,7 +1090,7 @@
     }
   }
 
-  .title-group h2 {
+  .title-group .tagline {
     font-size: 0.85rem;
     margin: 0;
     font-style: italic;
@@ -1162,7 +1214,6 @@
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
     display: grid;
     transition: box-shadow 0.2s ease;
-    vertical-align: center;
   }
 
   .artwork:hover {
@@ -1180,9 +1231,7 @@
   .image-container {
     width: 100%;
     background: #f8f9fa;
-    cursor: pointer;
     user-select: none;
-    object-fit:contain;
     box-shadow: inset 0 0 0 1px #eee; /* faint frame */
     position: relative;
   }
@@ -1208,6 +1257,13 @@
     pointer-events: auto;
     transition: opacity 0.25s ease, transform 0.25s ease, background 0.2s ease;
     z-index: 10;
+  }
+
+  /* Expand touch target to 44x44px without changing visual size */
+  .chevron::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
   }
 
   .chevron-left {
@@ -1250,26 +1306,6 @@
     flex-direction: column;
     height: 100%;
   }
-
-  /* .metadata-spacer removed */
-
-      /* Text clamp utility (reusable) */
-  :global(.text-limit) {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    position: relative;
-  }
-
-  :global(.text-limit::after) {
-    content: '...';
-    position: absolute;
-    bottom: 0;
-    right: 0;
-    padding-left: 30px;
-    background: linear-gradient(to right, transparent, white 50%);
-  }
-
 
   .title {
     font-size: 1.25rem;
@@ -1334,22 +1370,37 @@
     max-height: calc(1.5em * 5);
   }
 
-  .museum-link {
+  .action-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: #083555;
     color: white;
+    border: none;
     text-decoration: none;
     font-weight: 600;
     font-size: 0.85rem;
     padding: 0.6rem 1rem;
     border-radius: 0;
     transition: all 0.3s ease;
-    box-shadow: 0 2px 6px rgba(6,42,67,0.15);
+    cursor: pointer;
     box-sizing: border-box;
     line-height: 1.2;
     font-family: inherit;
+  }
+
+  .action-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .action-btn:focus-visible {
+    outline: 3px solid #4A90E2;
+    outline-offset: 2px;
+  }
+
+  .museum-link {
+    background: #083555;
+    box-shadow: 0 2px 6px rgba(6,42,67,0.15);
   }
 
   @media (hover: hover) {
@@ -1359,12 +1410,6 @@
       box-shadow: 0 5px 12px rgba(5,34,56,0.28);
     }
   }
-
-  .museum-link:focus-visible {
-    outline: 3px solid #4A90E2;
-    outline-offset: 2px;
-  }
-
 
   /* Container for link buttons */
   .link-buttons {
@@ -1387,26 +1432,10 @@
     justify-content: center;
   }
 
-
   .share-image-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     background: #413993;
-    color: white;
-    border: none;
-    text-decoration: none;
-    font-weight: 600;
-    font-size: 0.85rem;
-    padding: 0.6rem 1rem;
-    border-radius: 0;
-    transition: all 0.3s ease;
     box-shadow: 0 2px 6px rgba(86, 55, 199, 0.15);
-    cursor: pointer;
     min-width: 110px;
-    box-sizing: border-box;
-    line-height: 1.2;
-    font-family: inherit;
   }
 
   @media (hover: hover) {
@@ -1417,36 +1446,14 @@
     }
   }
 
-  .share-image-btn:focus-visible {
-    outline: 3px solid #4A90E2;
-    outline-offset: 2px;
-  }
-
   .copy-link-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     background: #347c76;
-    color: white;
-    border: none;
-    text-decoration: none;
-    font-weight: 600;
-    font-size: 0.85rem;
-    padding: 0.6rem 1rem;
-    border-radius: 0;
-    transition: all 0.3s ease;
     box-shadow: 0 2px 6px rgba(52,103,124,0.15);
-    cursor: pointer;
     min-width: 110px;
-    box-sizing: border-box;
-    line-height: 1.2;
-    font-family: inherit;
   }
 
   .link-buttons .museum-link {
     width: 100%;
-    display: inline-flex;
-    justify-content: center;
   }
 
   @media (hover: hover) {
@@ -1455,16 +1462,6 @@
       transform: scale(1.04);
       box-shadow: 0 5px 12px rgba(43,86,102,0.28);
     }
-  }
-
-  .copy-link-btn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  .copy-link-btn:focus-visible {
-    outline: 3px solid #4A90E2;
-    outline-offset: 2px;
   }
 
   footer {
@@ -1528,7 +1525,7 @@
     .container { padding: 0.5rem 0.75rem; }
     header { margin-bottom: 0.5rem; }
     .title-group h1 { font-size: 1.15rem; }
-    .title-group h2 { font-size: 0.75rem; }
+    .title-group .tagline { font-size: 0.75rem; }
     .header-actions { gap: 0.4rem; flex: 1; }
     .refresh-btn { padding: 0.5rem 0.9rem; font-size: 0.8rem; min-width: 0; flex: 1; }
   }

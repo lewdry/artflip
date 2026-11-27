@@ -61,7 +61,7 @@ INITIAL_PARAMS = {
 
 
 def generate_thumbnail(src_path: Path, thumb_stem: str) -> None:
-    """Generate a 50×50 WebP thumbnail matching the grid view display format."""
+    """Generate a 100×100 WebP thumbnail for the grid view."""
     try:
         with Image.open(src_path) as img:
             if img.mode != 'RGB':
@@ -294,14 +294,19 @@ class RijksLODFetcher:
                     if chunk:
                         f.write(chunk)
             
-            with Image.open(dest) as img:
-                w, h = img.size
-                aspect_ratio = w / h
-                if aspect_ratio < 0.53 or aspect_ratio > 2.5:
-                    dest.unlink(missing_ok=True)
-                    self._add_to_blacklist(obj_id, f"Extreme aspect ratio: {aspect_ratio:.2f}")
-                    print(f"  ⚠ Skipping {obj_id}: extreme aspect ratio ({aspect_ratio:.2f})")
-                    return False
+            try:
+                with Image.open(dest) as img:
+                    w, h = img.size
+                    aspect_ratio = w / h
+                    if aspect_ratio < 0.53 or aspect_ratio > 2.5:
+                        dest.unlink(missing_ok=True)
+                        self._add_to_blacklist(obj_id, f"Extreme aspect ratio: {aspect_ratio:.2f}")
+                        print(f"  ⚠ Skipping {obj_id}: extreme aspect ratio ({aspect_ratio:.2f})")
+                        return False
+            except Exception as e:
+                dest.unlink(missing_ok=True)
+                print(f"  ⚠ Corrupt or unreadable image for {obj_id}: {e}")
+                return False
 
             generate_thumbnail(dest, obj_id)
             return True
@@ -318,10 +323,16 @@ class RijksLODFetcher:
 
     def append_to_artworkids(self, obj_id: str) -> bool:
         try:
-            self.master_list.append(obj_id)
+            ids = []
+            if ARTWORKIDS_FILE.exists():
+                with open(ARTWORKIDS_FILE, "r") as f:
+                    ids = json.load(f)
+            if obj_id not in ids:
+                ids.append(obj_id)
+                with open(ARTWORKIDS_FILE, "w") as f:
+                    json.dump(ids, f, indent=2)
+            self.master_list = ids
             self.processed_set.add(obj_id)
-            with open(ARTWORKIDS_FILE, "w") as f:
-                json.dump(self.master_list, f, indent=2)
             return True
         except Exception:
             return False
@@ -421,6 +432,7 @@ class RijksLODFetcher:
                 if next_page and self.downloaded_count < MAX_NEW_ARTWORKS:
                     current_url = next_page.get("id", "") if isinstance(next_page, dict) else next_page
                     print("Moving to next page...")
+                    time.sleep(RATE_LIMIT_DELAY)
                 else:
                     break
 

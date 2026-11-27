@@ -46,7 +46,8 @@ RATE_LIMIT_DELAY = 1.0  # seconds between API calls
 SEARCH_PARAMS = {
     'type': 'Painting',
     'has_image': 1,
-    # 'cc0' is a flag; 'highlight=1' is appended to the URL below.
+    'cc0': 1,
+    'highlight': 1,
 }
 
 # File paths
@@ -73,7 +74,7 @@ ARTWORK_ENDPOINT = f"{API_BASE}/artworks"
 # ============================================================================
 
 def generate_thumbnail(src_path: Path, thumb_stem: str) -> None:
-    """Generate a 50×50 WebP thumbnail matching the grid view display format."""
+    """Generate a 100×100 WebP thumbnail for the grid view."""
     try:
         with Image.open(src_path) as img:
             if img.mode != 'RGB':
@@ -162,16 +163,14 @@ class CleveDownloader:
 
         try:
             while len(all_items) < MAX_SEARCH_RESULTS_CAP:
-                # CC0 is a flag; highlight requires an explicit value in the URL.
                 params = {
                     **SEARCH_PARAMS,
                     'skip': skip,
                     'limit': SEARCH_PAGE_LIMIT,
                     'fields': 'id,accession_number',
                 }
-                url = f"{SEARCH_ENDPOINT}?cc0&highlight=1"
 
-                response = requests.get(url, params=params, timeout=30)
+                response = requests.get(SEARCH_ENDPOINT, params=params, timeout=30)
                 response.raise_for_status()
                 data = response.json()
 
@@ -269,14 +268,19 @@ class CleveDownloader:
                 for chunk in resp.iter_content(chunk_size=8192):
                     f.write(chunk)
             
-            with Image.open(filepath) as img:
-                w, h = img.size
-                aspect_ratio = w / h
-                if aspect_ratio < 0.53 or aspect_ratio > 2.5:
-                    filepath.unlink(missing_ok=True)
-                    self.add_to_blacklist(accession_number, f"Extreme aspect ratio: {aspect_ratio:.2f}")
-                    print(f"  ⚠ Skipping {accession_number}: extreme aspect ratio ({aspect_ratio:.2f})")
-                    return None
+            try:
+                with Image.open(filepath) as img:
+                    w, h = img.size
+                    aspect_ratio = w / h
+                    if aspect_ratio < 0.53 or aspect_ratio > 2.5:
+                        filepath.unlink(missing_ok=True)
+                        self.add_to_blacklist(accession_number, f"Extreme aspect ratio: {aspect_ratio:.2f}")
+                        print(f"  ⚠ Skipping {accession_number}: extreme aspect ratio ({aspect_ratio:.2f})")
+                        return None
+            except Exception as e:
+                filepath.unlink(missing_ok=True)
+                print(f"  ⚠ Corrupt or unreadable image for {accession_number}: {e}")
+                return None
 
             generate_thumbnail(filepath, Path(filename).stem)
             print(f"  ✓ Image saved: {filename}")
@@ -443,6 +447,7 @@ class CleveDownloader:
             acc = item['accession_number']
             print(f"[{idx}/{len(to_download)}] Processing {acc}...")
             self.process_artwork(item)
+            time.sleep(RATE_LIMIT_DELAY)
 
         self.print_summary(start_time)
 
