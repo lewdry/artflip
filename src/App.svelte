@@ -786,13 +786,13 @@
         {#if gridMode}
           <button
             on:click={() => gridRegenKey++}
-            class="refresh-btn grid-btn"
+            class="refresh-btn ghost-btn grid-btn"
           >
             ⊞ New Grid
           </button>
           <button
             on:click={toggleGridView}
-            class="refresh-btn"
+            class="refresh-btn primary-btn"
           >
             ⌂ Home
           </button>
@@ -800,7 +800,7 @@
           <button
             on:click={toggleGridView}
             disabled={artworkIDs.length === 0}
-            class="refresh-btn grid-btn"
+            class="refresh-btn ghost-btn grid-btn"
           >
             ⊞ Grid View
           </button>
@@ -809,7 +809,7 @@
             disabled={!isSlideshowing && (isCoolingDown || loading)}
             aria-disabled={!isSlideshowing && (isCoolingDown || loading)}
             title={isSlideshowing ? 'Pause slideshow (Space)' : 'Start slideshow (Space)'}
-            class="refresh-btn"
+            class="refresh-btn primary-btn"
             class:slideshow-active={isSlideshowing}
           >
             {#if loading && artwork && !isSlideshowing}
@@ -839,108 +839,125 @@
     {:else if artwork}
       {#key artwork.objectID}
         <article class="artwork" id="main-content" in:fade={{ duration: 400, delay: 100 }}>
-          <!-- svelte-ignore a11y-click-events-have-key-events -->
-          <!-- svelte-ignore a11y-no-static-element-interactions -->
-          <div 
-            class="image-container"
-            style:cursor={imageHoverCursor}
-            on:click={handleImageClick}
-            on:pointermove={handleImagePointerMove}
-            on:pointerleave={() => imageHoverCursor = 'default'}
-            on:touchstart={handleTouchStart}
-            on:touchend={handleTouchEnd}
-          >
-            <img 
-              src={artwork.displayImage}
-              alt={getArtworkAltText(artwork)}
-              loading="eager"
-              decoding="async"
-              fetchpriority="high"
-              on:error={handleImageError}
-            />
+          <div class="artwork-mat">
+            <!-- svelte-ignore a11y-click-events-have-key-events -->
+            <!-- svelte-ignore a11y-no-static-element-interactions -->
+            <div 
+              class="image-container"
+              style:cursor={imageHoverCursor}
+              on:click={handleImageClick}
+              on:pointermove={handleImagePointerMove}
+              on:pointerleave={() => imageHoverCursor = 'default'}
+              on:touchstart={handleTouchStart}
+              on:touchend={handleTouchEnd}
+            >
+              <img 
+                src={artwork.displayImage}
+                alt={getArtworkAltText(artwork)}
+                loading="eager"
+                decoding="async"
+                fetchpriority="high"
+                on:error={handleImageError}
+              />
 
-            <!-- Back chevron: only visible after navigating past the first artwork -->
-            {#if currentIndex > 0}
+              <!-- Back chevron: only visible after navigating past the first artwork -->
+              {#if currentIndex > 0}
+                <button
+                  type="button"
+                  class="chevron chevron-left"
+                  class:nav-visible={chevronsVisible}
+                  aria-label="Previous artwork"
+                  title="Previous artwork (←)"
+                  on:click|stopPropagation={prevArtwork}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1C1B19" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="15 18 9 12 15 6"></polyline>
+                  </svg>
+                </button>
+              {/if}
+
+              <!-- Next chevron: always visible -->
               <button
                 type="button"
-                class="chevron chevron-left"
+                class="chevron chevron-right"
                 class:nav-visible={chevronsVisible}
-                aria-label="Previous artwork"
-                title="Previous artwork (←)"
-                on:click|stopPropagation={prevArtwork}
+                aria-label="Next artwork"
+                title="Next artwork (→)"
+                on:click|stopPropagation={nextArtwork}
               >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2C3E50" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="15 18 9 12 15 6"></polyline>
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1C1B19" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="9 18 15 12 9 6"></polyline>
                 </svg>
               </button>
-            {/if}
-
-            <!-- Next chevron: always visible -->
-            <button
-              type="button"
-              class="chevron chevron-right"
-              class:nav-visible={chevronsVisible}
-              aria-label="Next artwork"
-              title="Next artwork (→)"
-              on:click|stopPropagation={nextArtwork}
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2C3E50" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="9 18 15 12 9 6"></polyline>
-              </svg>
-            </button>
+            </div>
           </div>
           
           <div class="metadata">
             <h2 class="title" title={artwork.title || 'Untitled'}>{artwork.title || 'Untitled'}</h2>
             
-            {#if artwork.artistDisplayName}
-              <p class="artist">{artwork.artistDisplayName}</p>
+            {#if artwork.artistDisplayName || artwork.objectDate}
+              <p class="artist">
+                {#if artwork.artistDisplayName}{artwork.artistDisplayName}{/if}{#if artwork.artistDisplayName && artwork.objectDate} · {/if}{#if artwork.objectDate}{artwork.objectDate}{/if}
+              </p>
             {/if}
+
+            <hr class="meta-divider" />
             
-            <div class="details">
+            <dl class="details">
               {#if artwork.objectDate}
-                <p>{artwork.objectDate}</p>
+                <div class="detail-row">
+                  <dt>Year</dt>
+                  <dd>{artwork.objectDate}</dd>
+                </div>
               {/if}
               
               {#if artwork.medium}
-                <p><strong>Medium:</strong> {artwork.medium}</p>
+                <div class="detail-row">
+                  <dt>Medium</dt>
+                  <dd>{artwork.medium}</dd>
+                </div>
               {/if}
 
               {#if artwork.culture}
-                <p><strong>Culture:</strong> {artwork.culture}</p>
+                <div class="detail-row">
+                  <dt>Culture</dt>
+                  <dd>{artwork.culture}</dd>
+                </div>
               {/if}
 
               {#if artwork.department}
-                <p class="department">{artwork.department}</p>
+                <div class="detail-row">
+                  <dt>Dept</dt>
+                  <dd>{artwork.department}</dd>
+                </div>
               {/if}
-            </div>
+            </dl>
 
             {#if artwork.creditLine}
               <p class="credit-line" title={artwork.creditLine}>{artwork.creditLine}</p>
             {/if}
+
             <div class="link-buttons">
-              <div class="top-row">
-                <button 
-                  class="action-btn share-image-btn" 
-                  on:click={handleShareImage}
-                >
-                  Save image
-                </button>
-                <button 
-                  class="action-btn copy-link-btn" 
-                  aria-pressed={copied}
-                  on:click={handleShareOrCopy}
-                >
-                  {#if copied}
-                    Link Copied ✓
-                  {:else}
-                    Share link
-                  {/if}
-                </button>
-              </div>
+              <button 
+                class="action-btn ghost-btn share-image-btn" 
+                on:click={handleShareImage}
+              >
+                Save image
+              </button>
+              <button 
+                class="action-btn ghost-btn copy-link-btn" 
+                aria-pressed={copied}
+                on:click={handleShareOrCopy}
+              >
+                {#if copied}
+                  Link Copied ✓
+                {:else}
+                  Share link
+                {/if}
+              </button>
               {#if artwork.objectURL}
-                <a href={artwork.objectURL} target="_blank" rel="noopener noreferrer" class="action-btn museum-link">
-                  View on Museum Site →
+                <a href={artwork.objectURL} target="_blank" rel="noopener noreferrer" class="action-btn primary-btn museum-link">
+                  View on museum site →
                 </a>
               {/if}
             </div>
@@ -955,22 +972,23 @@
     {/if}
     <footer aria-label="Site footer">
       <p class="footer-credit">
-        Open access public domain art.<br>
-        Artflip by <a href="https://lewisdryburgh.com/" target="_blank" rel="noopener noreferrer">Lewis Dryburgh</a>
+        Open access public domain art. Artflip by <a href="https://lewisdryburgh.com/" target="_blank" rel="noopener noreferrer">Lewis Dryburgh</a>
       </p>
+      <div class="footer-socials">
         <a href="https://instagram.com/artflip.me" target="_blank" rel="noopener noreferrer" class="social-link instagram-link" aria-label="Follow on Instagram">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
-          <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
-          <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
-        </svg>
-      </a>
-      <a href="mailto:hello@artflip.me" class="social-link email-link" aria-label="Send us an email">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
-          <polyline points="22,6 12,13 2,6"></polyline>
-        </svg>
-      </a>
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+            <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+            <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+          </svg>
+        </a>
+        <a href="mailto:hello@artflip.me" class="social-link email-link" aria-label="Send us an email">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+            <polyline points="22,6 12,13 2,6"></polyline>
+          </svg>
+        </a>
+      </div>
     </footer>
   </div>
 </main>
@@ -994,9 +1012,9 @@
     position: absolute;
     top: -100%;
     left: 0;
-    background: #000;
-    color: white;
-    padding: 8px;
+    background: var(--color-text);
+    color: var(--color-surface);
+    padding: 8px 12px;
     text-decoration: none;
     z-index: 100;
     font-weight: 600;
@@ -1010,25 +1028,27 @@
 
   :global(body) {
     margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--font-sans);
     line-height: 1.6;
-    color: #333;
-    background: linear-gradient(180deg, #fff 0%, #f9f9fb 100%); /* softer gradient background */
+    color: var(--color-text);
+    background: var(--color-bg);
   }
 
   .container {
-    max-width: 1000px;
+    max-width: 1120px;
     margin: 0 auto;
-    padding: 1rem;
+    padding: clamp(1rem, 3vw, 2rem) clamp(1rem, 4vw, 2.5rem);
     box-sizing: border-box;
-    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
   }
 
   header {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 0.75rem;
+    align-items: center;
+    margin-bottom: clamp(1.25rem, 3vw, 2.25rem);
     gap: 1rem;
   }
 
@@ -1048,13 +1068,13 @@
   }
 
   .title-group h1 {
-    font-size: 1.4rem;
-    margin: 0 0 0.15rem 0;
-    font-weight: 500;
-    font-family: 'Josefin Sans', sans-serif;
-    color: #222;
-    letter-spacing: -0.25px;
-    /* enable 3D transforms and hint the browser for better performance */
+    font-size: clamp(1.45rem, 2.2vw, 1.85rem);
+    margin: 0 0 0.1rem 0;
+    font-weight: 700;
+    font-family: var(--font-serif);
+    color: var(--color-text);
+    letter-spacing: -0.02em;
+    line-height: 1.1;
     transform-style: preserve-3d;
     backface-visibility: hidden;
     will-change: transform;
@@ -1091,38 +1111,59 @@
   }
 
   .title-group .tagline {
-    font-size: 0.85rem;
+    font-size: 0.78rem;
     margin: 0;
-    font-style: italic;
-    color: #555;
+    font-style: normal;
+    color: var(--color-muted);
     font-weight: 400;
     text-align: left;
     width: 100%;
     line-height: 1.4;
+    letter-spacing: 0.01em;
+  }
+
+  /* Shared button treatments: Ghost (secondary) & Primary (ink) */
+  .ghost-btn {
+    background: transparent;
+    color: var(--color-text);
+    border: 1px solid var(--color-border-strong);
+  }
+
+  .ghost-btn:hover:not(:disabled) {
+    background: var(--color-ghost-hover);
+    border-color: var(--color-text);
+  }
+
+  .primary-btn {
+    background: var(--color-accent);
+    color: var(--color-accent-text);
+    border: 1px solid var(--color-accent);
+  }
+
+  .primary-btn:hover:not(:disabled) {
+    background: var(--color-accent-hover);
+    border-color: var(--color-accent-hover);
   }
 
   .refresh-btn {
-    background: #131C1D;
-    color: white;
-    border: none;
     border-radius: 0;
-    padding: 0.6rem 1.2rem;
-    font-size: 0.85rem;
-    font-weight: 600;
+    padding: 0.55rem 1.1rem;
+    font-size: 0.82rem;
+    font-weight: 500;
     cursor: pointer;
-    transition: all 0.3s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     user-select: none;
     -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
+    gap: 0.45rem;
     flex-shrink: 0;
     white-space: nowrap;
     position: relative;
     overflow: hidden;
-    min-width: 8rem;
+    min-width: 7.5rem;
   }
 
   .btn-label-wrapper {
@@ -1150,7 +1191,7 @@
     left: 0;
     height: 2px;
     width: 100%;
-    background: rgba(255, 255, 255, 0.55);
+    background: rgba(250, 249, 245, 0.6);
     transform: scaleX(0);
     transform-origin: left;
     animation: slideshow-fill 8s linear forwards;
@@ -1161,37 +1202,30 @@
     to   { transform: scaleX(1); }
   }
 
-  .refresh-btn:hover:not(:disabled) {
-    background: #333;
-    transform: scale(1.04);
-    box-shadow: 0 3px 8px rgba(0,0,0,0.15);
-  }
-
   .refresh-btn:disabled {
-    opacity: 0.6;
+    opacity: 0.5;
     cursor: not-allowed;
   }
 
   .refresh-btn:focus-visible {
-    outline: 3px solid #4A90E2;
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
-  }
-
-  .grid-btn {
-    background: #2a3f4a;
-  }
-
-  .grid-btn:hover:not(:disabled) {
-    background: #3a5566;
   }
 
   .spinner {
     width: 16px;
     height: 16px;
-    border: 2px solid rgba(255, 255, 255, 0.3);
-    border-top-color: white;
+    border: 2px solid rgba(250, 249, 245, 0.3);
+    border-top-color: var(--color-accent-text);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
+  }
+
+  .initial-loader .spinner {
+    border-color: rgba(28, 27, 25, 0.15);
+    border-top-color: var(--color-text);
+    margin: 0 auto 0.75rem;
+    display: block;
   }
 
   @keyframes spin {
@@ -1201,39 +1235,50 @@
   .error, .initial-loader {
     text-align: center;
     padding: 4rem 2rem;
-    margin-top: 2rem;
-    background: #fff;
+    margin: auto 0;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
     border-radius: 0;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
   }
 
   .artwork {
-    background: white;
-    border-radius: 0;
-    overflow: hidden;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
     display: grid;
-    transition: box-shadow 0.2s ease;
+    gap: clamp(1.5rem, 4vw, 3.5rem);
+    align-items: center;
+    flex: 1;
+    width: 100%;
   }
 
-  .artwork:hover {
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
-  }
-
-  @media (min-width: 800px) {
+  @media (min-width: 820px) {
     .artwork {
-      grid-template-columns: 1fr 1fr;
-      min-width: 800px;
-      width: 100%;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
     }
   }
 
+  /* Museum mat frame around artwork */
+  .artwork-mat {
+    background: var(--color-surface);
+    padding: clamp(1rem, 2.5vw, 2.25rem);
+    border: 1px solid rgba(28, 27, 25, 0.08);
+    box-shadow: 0 2px 16px rgba(28, 27, 25, 0.05);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: fit-content;
+    max-width: 100%;
+    justify-self: center;
+    box-sizing: border-box;
+    min-width: 0;
+  }
+
   .image-container {
-    width: 100%;
-    background: #f8f9fa;
+    width: auto;
+    max-width: 100%;
     user-select: none;
-    box-shadow: inset 0 0 0 1px #eee; /* faint frame */
     position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   /* Navigation chevrons */
@@ -1244,10 +1289,10 @@
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    border: none;
+    border: 1px solid rgba(28, 27, 25, 0.1);
     padding: 0;
     cursor: pointer;
-    background: rgba(255, 255, 255, 0.45);
+    background: rgba(250, 249, 245, 0.65);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     display: flex;
@@ -1275,219 +1320,196 @@
   }
 
   .chevron.nav-visible {
-    opacity: 0.65;
+    opacity: 0.72;
   }
 
   .chevron:hover {
-    opacity: 0.95;
-    background: rgba(255, 255, 255, 0.85);
-    transform: translateY(-50%) scale(1.08);
+    opacity: 0.98;
+    background: rgba(250, 249, 245, 0.92);
+    transform: translateY(-50%) scale(1.06);
   }
 
   .chevron:focus-visible {
     opacity: 1;
-    outline: 3px solid #4A90E2;
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
 
   .image-container img {
-    width: 100%;
-    height: 100%;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: 66vh;
     display: block;
-    object-fit: contain;
-    background: #fff;
-    max-height: 65vh;
   }
 
+  /* Editorial metadata panel */
   .metadata {
-    padding: 1rem;
-    min-height: 200px;
+    padding: 0;
     display: flex;
     flex-direction: column;
-    height: 100%;
+    justify-content: center;
+    text-align: left;
+    min-width: 0;
   }
 
   .title {
-    font-size: 1.25rem;
-    font-weight: 600;
+    font-family: var(--font-serif);
+    font-size: clamp(1.5rem, 2.6vw, 2.15rem);
+    font-weight: 500;
     margin: 0 0 0.5rem 0;
-    color: #111;
-    line-height: 1.35;
+    color: var(--color-text);
+    line-height: 1.2;
+    letter-spacing: -0.01em;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-    max-height: calc(1.35em * 3);
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    max-height: calc(1.2em * 4);
   }
 
   .artist {
     font-size: 0.95rem;
-    font-weight: 500;
-    color: #333;
-    margin: 0 0 0.4rem 0;
-  }
-
-  .details {
-    font-size: 0.85rem;
-    margin-bottom: 0.5rem;
-  }
-
-  .details p {
-    margin: 0.25rem 0;
-    font-size: 0.85rem;
-    color: #444;
+    font-weight: 400;
+    color: var(--color-muted);
+    margin: 0;
     line-height: 1.4;
   }
 
-  .details p strong {
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: #222;
+  .meta-divider {
+    border: none;
+    border-top: 1px solid rgba(28, 27, 25, 0.3);
+    margin: 1.1rem 0;
+    width: 100%;
   }
 
-  .department {
-    color: #777;
-    font-size: 0.85rem;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
-    margin-top: 0.25rem !important;
+  .details {
+    margin: 0;
+    display: grid;
+    gap: 0.4rem;
+    font-size: 0.86rem;
+  }
+
+  .detail-row {
+    display: grid;
+    grid-template-columns: 5.25rem minmax(0, 1fr);
+    gap: 0.75rem;
+    align-items: baseline;
+    line-height: 1.45;
+  }
+
+  .detail-row dt {
+    color: var(--color-muted);
+    font-weight: 400;
+  }
+
+  .detail-row dd {
+    margin: 0;
+    color: var(--color-text);
+    font-weight: 400;
+    overflow-wrap: break-word;
   }
 
   .credit-line {
-    font-size: 0.8rem;
-    color: #666;
-    font-style: italic;
-    margin-top: 0.5rem;
-    padding-top: 0.5rem;
-    padding-bottom: 0.25rem;
-    border-top: 1px solid #eee;
+    font-family: var(--font-serif);
+    font-size: 0.85rem;
+    color: var(--color-muted);
+    font-style: normal;
+    margin: 1rem 0 0 0;
+    line-height: 1.45;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    -webkit-line-clamp: 5;
-    line-clamp: 5;
-    max-height: calc(1.5em * 5);
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    max-height: calc(1.45em * 4);
+  }
+
+  .link-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    margin-top: 1.35rem;
+    width: 100%;
   }
 
   .action-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: white;
-    border: none;
     text-decoration: none;
-    font-weight: 600;
-    font-size: 0.85rem;
-    padding: 0.6rem 1rem;
+    font-weight: 500;
+    font-size: 0.82rem;
+    padding: 0.58rem 1rem;
     border-radius: 0;
-    transition: all 0.3s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     cursor: pointer;
     box-sizing: border-box;
     line-height: 1.2;
     font-family: inherit;
+    white-space: nowrap;
   }
 
   .action-btn:disabled {
-    opacity: 0.6;
+    opacity: 0.5;
     cursor: not-allowed;
   }
 
   .action-btn:focus-visible {
-    outline: 3px solid #4A90E2;
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
 
-  .museum-link {
-    background: #083555;
-    box-shadow: 0 2px 6px rgba(6,42,67,0.15);
-  }
-
-  @media (hover: hover) {
-    .museum-link:hover {
-      background: #052238; /* slightly darker hover for museum */
-      transform: scale(1.04);
-      box-shadow: 0 5px 12px rgba(5,34,56,0.28);
-    }
-  }
-
-  /* Container for link buttons */
-  .link-buttons {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: 0.75rem;
-    margin-bottom: 0.75rem;
-    width: max-content;
-    align-self: center;
-  }
-
-  /* Row for share/copy buttons */
-  .link-buttons .top-row {
-    display: flex;
-    flex-direction: row;
-    gap: 0.5rem;
-    width: 100%;
-    justify-content: center;
-  }
-
-  .share-image-btn {
-    background: #413993;
-    box-shadow: 0 2px 6px rgba(86, 55, 199, 0.15);
-    min-width: 110px;
-  }
-
-  @media (hover: hover) {
-    .share-image-btn:hover:not(:disabled) {
-      background: #342E76;
-      transform: scale(1.04);
-      box-shadow: 0 5px 12px rgba(53, 45, 169, 0.28);
-    }
-  }
-
+  .share-image-btn,
   .copy-link-btn {
-    background: #347c76;
-    box-shadow: 0 2px 6px rgba(52,103,124,0.15);
-    min-width: 110px;
-  }
-
-  .link-buttons .museum-link {
-    width: 100%;
-  }
-
-  @media (hover: hover) {
-    .copy-link-btn:hover:not(:disabled) {
-      background: #2b6665; /* slightly darker hover for copy */
-      transform: scale(1.04);
-      box-shadow: 0 5px 12px rgba(43,86,102,0.28);
-    }
+    min-width: 104px;
   }
 
   footer {
-    margin-top: 1rem;
+    margin-top: auto;
+    padding-top: 2.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
     text-align: left;
   }
 
   .footer-credit {
-    font-size: 0.8rem;
-    font-style: italic;
-    color: #666;
+    font-size: 0.78rem;
+    font-style: normal;
+    color: var(--color-muted);
     text-align: left;
-    margin: 0.75rem 0 0 0;
-    font-weight: 300;
+    margin: 0;
+    font-weight: 400;
+  }
+
+  .footer-credit a {
+    color: var(--color-muted);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .footer-credit a:hover {
+    color: var(--color-text);
+  }
+
+  .footer-socials {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
   }
 
   .social-link {
-    color: #666;
-    transition: all 0.3s ease;
-    display: inline-block;
-    margin-top: 0.5rem;
-    margin-left: 0.5rem;
-  }
-
-  .social-link:first-of-type {
-    margin-left: 0;
+    color: var(--color-muted);
+    transition: color 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
   }
 
   .social-link svg {
@@ -1495,18 +1517,12 @@
   }
 
   .social-link:focus-visible {
-    outline: 3px solid #4A90E2;
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
 
-  .instagram-link:hover {
-    color: #E4405F;
-    transform: scale(1.1);
-  }
-
-  .email-link:hover {
-    color: #0078D4;
-    transform: scale(1.1);
+  .social-link:hover {
+    color: var(--color-text);
   }
 
   /* Respect user's motion preferences */
@@ -1521,34 +1537,28 @@
     }
   }
 
-  @media (max-width: 799px) {
-    .container { padding: 0.5rem 0.75rem; }
-    header { margin-bottom: 0.5rem; }
-    .title-group h1 { font-size: 1.15rem; }
-    .title-group .tagline { font-size: 0.75rem; }
-    .header-actions { gap: 0.4rem; flex: 1; }
-    .refresh-btn { padding: 0.5rem 0.9rem; font-size: 0.8rem; min-width: 0; flex: 1; }
+  @media (max-width: 819px) {
+    .container { padding: 0.85rem 1rem 1.25rem; }
+    header { margin-bottom: 1rem; }
+    .header-actions { gap: 0.4rem; }
+    .refresh-btn { padding: 0.5rem 0.85rem; font-size: 0.8rem; min-width: 0; }
+    .artwork { gap: 1.25rem; align-items: start; }
+    .image-container img { max-height: 58vh; }
   }
 
   @media (max-width: 480px) {
-    .refresh-btn { padding: 0.5rem 0.7rem; min-width: 0; }
-    .metadata { padding: 0.75rem; min-height: unset; }
-    .title { font-size: 1rem; margin-bottom: 0.35rem; }
-    .artist { font-size: 0.82rem; }
-    .museum-link { text-align: center; }
-    .details { margin-bottom: 0.35rem; }
-    .details p,
-    .footer-credit,
-    .credit-line,
-    .department {
-      font-size: 0.75rem;
-    }
-    .details p { margin: 0.2rem 0; }
-    .credit-line { margin-top: 0.35rem; padding-top: 0.35rem; }
-    .link-buttons { margin-top: 0.5rem; margin-bottom: 0.5rem; gap: 0.4rem; }
-    .link-buttons .top-row { gap: 0.4rem; }
-    .share-image-btn, .copy-link-btn { padding: 0.5rem 0.75rem; font-size: 0.8rem; min-width: 90px; }
-    .museum-link { padding: 0.5rem 0.75rem; font-size: 0.8rem; }
-    .image-container img { max-height: 65vh; }
+    .title-group h1 { font-size: 1.3rem; }
+    .title-group .tagline { font-size: 0.74rem; }
+    .refresh-btn { padding: 0.45rem 0.7rem; font-size: 0.78rem; }
+    .artwork-mat { padding: 0.75rem; }
+    .title { font-size: 1.35rem; }
+    .artist { font-size: 0.88rem; }
+    .meta-divider { margin: 0.85rem 0; }
+    .details { font-size: 0.82rem; }
+    .detail-row { grid-template-columns: 4.5rem minmax(0, 1fr); gap: 0.5rem; }
+    .credit-line { font-size: 0.8rem; margin-top: 0.75rem; }
+    .link-buttons { margin-top: 1rem; gap: 0.45rem; }
+    .action-btn { padding: 0.5rem 0.85rem; font-size: 0.78rem; }
+    .museum-link { flex: 1 1 auto; text-align: center; }
   }
 </style>

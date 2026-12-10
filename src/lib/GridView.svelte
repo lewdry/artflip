@@ -341,9 +341,11 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 0;
-    background: white;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
+    padding: clamp(0.75rem, 2vw, 1.25rem);
+    background: var(--color-surface, #FAF9F5);
+    border: 1px solid rgba(28, 27, 25, 0.08);
+    box-shadow: 0 2px 16px rgba(28, 27, 25, 0.05);
+    align-self: center;
   }
 
   .grid-view-grid {
@@ -361,7 +363,7 @@
     height: 30px;
     padding: 0;
     border: none;
-    background: #ccc;
+    background: #DDD8CE;
     cursor: pointer;
     position: relative;
     z-index: 0;
@@ -381,7 +383,7 @@
   }
 
   .cell:focus-visible {
-    outline: 2px solid #4A90E2;
+    outline: 2px solid var(--color-focus, #2C3E50);
     outline-offset: 1px;
     z-index: 20;
   }
@@ -474,7 +476,7 @@
   }
 
   .overlay-btn:focus-visible {
-    outline: 3px solid #4A90E2;
+    outline: 3px solid var(--color-focus, #2C3E50);
     outline-offset: 4px;
   }
 
