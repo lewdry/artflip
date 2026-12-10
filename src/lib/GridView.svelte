@@ -80,11 +80,17 @@
   }
 
   function handleKeydown(e) {
-    if (!expandedID) return;
     if (e.key === 'Escape') {
       e.preventDefault();
-      closeOverlay();
-    } else if (e.key === 'Tab') {
+      if (expandedID) {
+        closeOverlay();
+      } else {
+        dispatch('close');
+      }
+      return;
+    }
+    if (!expandedID) return;
+    if (e.key === 'Tab') {
       e.preventDefault();
       overlayBtnEl?.focus({ preventScroll: true });
     }
@@ -371,6 +377,12 @@
     align-self: center;
   }
 
+  @media (min-width: 820px) {
+    .grid-view-wrap {
+      margin-top: clamp(0.75rem, 3.5vh, 2.5rem);
+    }
+  }
+
   .grid-view-grid {
     display: grid;
     gap: 1px;
@@ -482,6 +494,8 @@
     align-items: center;
     justify-content: center;
     padding: 20px;
+    box-sizing: border-box;
+    container-type: size;
     cursor: pointer;
     animation: expand-from-cell 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
@@ -506,8 +520,10 @@
   }
 
   .overlay img {
-    max-width: 100%;
-    max-height: 100%;
+    max-width: calc(100cqw - 2.25rem);
+    max-height: calc(100cqh - 2.25rem);
+    width: auto;
+    height: auto;
     object-fit: contain;
     cursor: pointer;
     display: block;

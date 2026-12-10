@@ -608,12 +608,10 @@
   async function handleShareOrCopy() {
     const titlePart = artwork && artwork.title ? artwork.title : 'Untitled';
     const shareUrl = window.location.href;
-    const shareText = `Artflip: ${titlePart}. ${shareUrl}`;
     if (navigator.share) {
       try {
         await navigator.share({
-          title: titlePart,
-          text: `Artflip: ${titlePart}`,
+          title: `${titlePart} — Artflip`,
           url: shareUrl
         });
         return;
@@ -624,7 +622,7 @@
     }
     // Fallback: copy to clipboard
     try {
-      await navigator.clipboard.writeText(shareText);
+      await navigator.clipboard.writeText(shareUrl);
       copied = true;
       if (copiedTimer) clearTimeout(copiedTimer);
       copiedTimer = setTimeout(() => {
@@ -837,14 +835,14 @@
     </header>
 
     {#if gridMode}
-      <GridView artworkIDs={artworkIDs} regenKey={gridRegenKey} on:select={handleGridSelect} on:prefetch={handleGridPrefetch} />
+      <GridView artworkIDs={artworkIDs} regenKey={gridRegenKey} on:select={handleGridSelect} on:prefetch={handleGridPrefetch} on:close={toggleGridView} />
     {:else if error}
       <div class="error" role="alert">
         <p>{error}</p>
       </div>
     {:else if artwork}
       {#key artwork.objectID}
-        <article class="artwork" id="main-content" in:fade={{ duration: 400, delay: 100 }}>
+        <article class="artwork" id="main-content" in:fade={{ duration: 250 }}>
           <div class="artwork-mat">
             <!-- svelte-ignore a11y-click-events-have-key-events -->
             <!-- svelte-ignore a11y-no-static-element-interactions -->
@@ -1249,13 +1247,13 @@
     display: grid;
     gap: clamp(1.5rem, 4vw, 3.5rem);
     align-items: center;
-    flex: 1;
     width: 100%;
   }
 
   @media (min-width: 820px) {
     .artwork {
       grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      margin-top: clamp(0.75rem, 3.5vh, 2.5rem);
     }
   }
 
