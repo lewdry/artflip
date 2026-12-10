@@ -1546,6 +1546,25 @@
     .image-container img { max-height: 58vh; }
   }
 
+  @media (max-width: 520px) {
+    .link-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.45rem;
+      margin-top: 1rem;
+    }
+    .share-image-btn,
+    .copy-link-btn {
+      min-width: 0;
+      width: 100%;
+    }
+    .museum-link {
+      grid-column: 1 / -1;
+      width: 100%;
+      text-align: center;
+    }
+  }
+
   @media (max-width: 480px) {
     .title-group h1 { font-size: 1.3rem; }
     .title-group .tagline { font-size: 0.74rem; }
@@ -1557,8 +1576,6 @@
     .details { font-size: 0.82rem; }
     .detail-row { grid-template-columns: 4.5rem minmax(0, 1fr); gap: 0.5rem; }
     .credit-line { font-size: 0.8rem; margin-top: 0.75rem; }
-    .link-buttons { margin-top: 1rem; gap: 0.45rem; }
     .action-btn { padding: 0.5rem 0.85rem; font-size: 0.78rem; }
-    .museum-link { flex: 1 1 auto; text-align: center; }
   }
 </style>
