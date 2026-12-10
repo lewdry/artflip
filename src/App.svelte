@@ -572,6 +572,12 @@
 
   $: artwork = artworks[currentIndex];
 
+  $: if (typeof document !== 'undefined') {
+    document.title = !gridMode && artwork?.title
+      ? `${artwork.title} | Artflip`
+      : 'Artflip | Curated Public Domain Art';
+  }
+
   // Title spinning state and trigger (easter egg).
   // The animation will only run when the user clicks (or activates via Enter/Space)
   // and will respect the user's prefers-reduced-motion setting.
@@ -883,7 +889,7 @@
                 class:nav-visible={chevronsVisible}
                 aria-label="Next artwork"
                 title="Next artwork (→)"
-                on:click|stopPropagation={nextArtwork}
+                on:click|stopPropagation={() => nextArtwork()}
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1C1B19" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="9 18 15 12 9 6"></polyline>
@@ -895,10 +901,8 @@
           <div class="metadata">
             <h2 class="title" title={artwork.title || 'Untitled'}>{artwork.title || 'Untitled'}</h2>
             
-            {#if artwork.artistDisplayName || artwork.objectDate}
-              <p class="artist">
-                {#if artwork.artistDisplayName}{artwork.artistDisplayName}{/if}{#if artwork.artistDisplayName && artwork.objectDate} · {/if}{#if artwork.objectDate}{artwork.objectDate}{/if}
-              </p>
+            {#if artwork.artistDisplayName}
+              <p class="artist">{artwork.artistDisplayName}</p>
             {/if}
 
             <hr class="meta-divider" />

@@ -1,5 +1,5 @@
 <script>
-  import { createEventDispatcher, onMount } from 'svelte';
+  import { createEventDispatcher, onMount, tick } from 'svelte';
 
   export let artworkIDs = [];
   export let regenKey = 0;
@@ -80,9 +80,13 @@
   }
 
   function handleKeydown(e) {
-    if (e.key === 'Escape' && expandedID) {
+    if (!expandedID) return;
+    if (e.key === 'Escape') {
       e.preventDefault();
       closeOverlay();
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      overlayBtnEl?.focus({ preventScroll: true });
     }
   }
 
@@ -217,6 +221,8 @@
   let expandedSrc = null;
   let expandedOrigin = { x: 0, y: 0 };
   let fullResGen = 0;
+  let overlayBtnEl = null;
+  let triggerCellEl = null;
 
   async function loadFullRes(id) {
     const gen = ++fullResGen;
@@ -250,9 +256,13 @@
             y: cellRect.top - gridRect.top + cellRect.height / 2,
           };
         }
+        triggerCellEl = cellEl instanceof HTMLElement ? cellEl : null;
         expandedID = id;
         expandedSrc = src;
         activeID = null; // remove 2× scale from the cell once overlay is shown
+        tick().then(() => {
+          overlayBtnEl?.focus({ preventScroll: true });
+        });
       }
     };
     img.onerror = () => {
@@ -261,11 +271,18 @@
     img.src = src;
   }
 
-  function closeOverlay() {
+  function closeOverlay(restoreFocus = true) {
     fullResGen++;
+    const elToFocus = restoreFocus ? triggerCellEl : null;
+    triggerCellEl = null;
     expandedID = null;
     expandedSrc = null;
     activeID = null;
+    if (elToFocus && elToFocus.isConnected) {
+      tick().then(() => {
+        elToFocus.focus({ preventScroll: true });
+      });
+    }
   }
 
   // ── Hover-based prefetch + full-res load ──────────────────────
@@ -314,17 +331,23 @@
     {/each}
 
     {#if expandedID}
+      <div class="overlay-backdrop" aria-hidden="true" on:click={() => closeOverlay()}></div>
       <!-- svelte-ignore a11y-click-events-have-key-events -->
-      <!-- svelte-ignore a11y-no-static-element-interactions -->
-      <div class="overlay-backdrop" on:click={closeOverlay}></div>
-      <!-- svelte-ignore a11y-click-events-have-key-events -->
-      <!-- svelte-ignore a11y-no-static-element-interactions -->
-      <div class="overlay" style="transform-origin: {expandedOrigin.x}px {expandedOrigin.y}px" on:click={closeOverlay}>
+      <div
+        class="overlay"
+        role="dialog"
+        aria-modal="true"
+        tabindex="-1"
+        aria-label={`Artwork ${expandedID} preview`}
+        style="transform-origin: {expandedOrigin.x}px {expandedOrigin.y}px"
+        on:click={() => closeOverlay()}
+      >
         <button
           type="button"
           class="overlay-btn"
+          bind:this={overlayBtnEl}
           aria-label={`Open artwork ${expandedID}`}
-          on:click|stopPropagation={() => { dispatch('select', expandedID); closeOverlay(); }}
+          on:click|stopPropagation={() => { dispatch('select', expandedID); closeOverlay(false); }}
         >
           <img
             src={expandedSrc}
@@ -464,9 +487,11 @@
   }
 
   .overlay-btn {
-    background: transparent;
-    border: none;
-    padding: 0;
+    background: var(--color-surface, #FAF9F5);
+    border: 1px solid rgba(28, 27, 25, 0.12);
+    padding: clamp(0.6rem, 1.5vw, 1rem);
+    box-shadow: 0 12px 36px rgba(28, 27, 25, 0.28);
+    box-sizing: border-box;
     cursor: pointer;
     display: flex;
     align-items: center;
