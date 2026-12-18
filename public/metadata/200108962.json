@@ -1,0 +1,18 @@
+{
+  "objectID": "200108962",
+  "title": "Portrait of a Man",
+  "artistDisplayName": "Jacobus Levecq",
+  "objectDate": "1672",
+  "medium": "Oil on canvas",
+  "dimensions": "height 85 cm x width 65 cm",
+  "creditLine": "Rijksmuseum. Purchased with the support of the Vereniging Rembrandt",
+  "objectURL": "https://www.rijksmuseum.nl/en/collection/200108962",
+  "department": "Paintings",
+  "isPublicDomain": true,
+  "primaryImage": "https://iiif.micr.io/Zcmjb/full/843,/0/default.jpg",
+  "primaryImageMedium": "https://iiif.micr.io/Zcmjb/full/600,/0/default.jpg",
+  "primaryImageSmall": "https://iiif.micr.io/Zcmjb/full/400,/0/default.jpg",
+  "localImage": "200108962.jpg",
+  "webImage": "https://iiif.micr.io/Zcmjb/full/max/0/default.jpg",
+  "tags": []
+}
