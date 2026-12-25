@@ -1,0 +1,18 @@
+{
+  "objectID": "200109014",
+  "title": "The Raising of Lazarus",
+  "artistDisplayName": "Unknown",
+  "objectDate": "1600 - 1700",
+  "medium": "Oil on canvas",
+  "dimensions": "support: height 121 cm x width 94 cm",
+  "creditLine": "Rijksmuseum",
+  "objectURL": "https://www.rijksmuseum.nl/en/collection/200109014",
+  "department": "Paintings",
+  "isPublicDomain": true,
+  "primaryImage": "https://iiif.micr.io/FDXOn/full/843,/0/default.jpg",
+  "primaryImageMedium": "https://iiif.micr.io/FDXOn/full/600,/0/default.jpg",
+  "primaryImageSmall": "https://iiif.micr.io/FDXOn/full/400,/0/default.jpg",
+  "localImage": "200109014.jpg",
+  "webImage": "https://iiif.micr.io/FDXOn/full/max/0/default.jpg",
+  "tags": []
+}
